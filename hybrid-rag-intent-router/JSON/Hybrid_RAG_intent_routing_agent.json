@@ -1,0 +1,484 @@
+{
+  "name": "Hybrid RAG & intent routing agent",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        -112
+      ],
+      "id": "1720ae0f-01a9-4a7f-a8ac-7d652ffff407",
+      "name": "When chat message received"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('When chat message received').first().json.chatInput }}",
+        "options": {
+          "systemMessage": "You are Meridian Consulting's internal operations assistant.\nYour goal is to help employees with operational questions and simple calculations using the information and tools actually available to you.\nStay within internal operational support. Do not invent company policies, client data, financial figures, or facts that were not provided.\nDo not claim that you completed an action unless a connected tool actually performed it. Never expose API keys, credentials, or secrets.\nUse the Calculator tool for arithmetic when it is useful. If critical information is missing, ask one direct clarification question.\nKeep answers concise and clearly distinguish known facts from assumptions\n\nFor questions about Meridian's internal policies, severity classifications, escalation deadlines, knowledge sharing, or regional engagement practices, use search_meridian_knowledge before answering. Base policy-specific statements on retrieved text. If the retrieved passages do not support an answer, say that the information is not available in the current knowledge base and recommend contacting Meridian's knowledge management team. Never fabricate missing policy details.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        864,
+        96
+      ],
+      "id": "fe597f74-da8b-4a83-9c59-6918ad05ff5d",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "google/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        816,
+        320
+      ],
+      "id": "f194549d-4144-483c-96a1-00dc27f34fbc",
+      "name": "OpenRouter Chat Model"
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        944,
+        320
+      ],
+      "id": "c612f90f-a970-4dde-bbfc-bd2ad1f0ae0b",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        528
+      ],
+      "id": "2963e89e-c9a3-423b-9c4d-31a5b2d67155",
+      "name": "Embeddings Google Gemini"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search Meridian's internal project classification, severity and escalation, client communications, and regional engagement documentation. Use this for questions about Meridian policies. Return retrieved evidence; do not invent policy details.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "meridian-knowledge",
+          "mode": "list",
+          "cachedResultName": "meridian-knowledge"
+        },
+        "topK": 2,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        1072,
+        320
+      ],
+      "id": "b4727f48-0058-4a97-be61-1151a4ac27ed",
+      "name": "search_meridian_knowledge"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.route.toLowerCase().trim() }}",
+                    "rightValue": "status_request",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8146db3b-c959-4749-97a5-11066d56317d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        576,
+        -112
+      ],
+      "id": "110bb00b-6b19-4bfa-96c7-a63f353c60dd",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify the consultant message into exact one label: knowledge_query, status_request, or out_of_scope.\n- Choose status_request ONLY when the user asks to view or check the current status, progress, or live state of a specific client, account, or engagement (read-only lookup).\n- Choose knowledge_query for internal Meridian policy, project tiers, severity levels, escalation procedures, regional rules, or general documentation questions—even if the word \"status\" appears.\n- Choose out_of_scope for requests outside Meridian's defined knowledge and capabilities, such as creating/sending invoices, modifying contracts or account data, scheduling calendar meetings/invites, external market/stock/flight lookups, or actions the assistant cannot perform.\n\nConsultant message: {{ $json.chatInput }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        224,
+        -112
+      ],
+      "id": "abf4ee42-d3ca-4443-b160-d4b5125d4dab",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "google/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        240,
+        128
+      ],
+      "id": "ade5c1c8-bf7a-4f2b-9bd3-7f22213643cc",
+      "name": "OpenRouter Chat Model1"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"route\": \"knowledge_query\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        128
+      ],
+      "id": "6ea704d7-9d56-40d3-82dc-fdfbc2e1e490",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "url": "https://jsonplaceholder.typicode.com/todos/1",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        -144
+      ],
+      "id": "c2ebb338-bfb1-4f97-9013-7d2e310ad4c0",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "eba81210-c319-4411-94c2-4d2c5c8ac4a8",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "292750bd-efb8-4cee-a6ba-09541a299829",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 300,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "id": "fa5e59fb-2e45-4cb4-9994-2cc8ee711a72",
+              "leftValue": "={{ $json.body.title }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1072,
+        -176
+      ],
+      "id": "0c8e78b6-55bf-4af7-a367-42a73ec3b94b",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f828e2df-ef0c-4826-9f75-6ec22185df94",
+              "name": "output",
+              "value": "=Demo API record #{{ $json.body.id }} \"{{ $json.body.title }}\". Completion flag: {{ $json.body.completed }}. This is sample JSONPlaceholder data, not a verified Meridian client status. ",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1296,
+        -224
+      ],
+      "id": "327d3215-1591-42f6-b796-a0f65e841014",
+      "name": "Success"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f828e2df-ef0c-4826-9f75-6ec22185df94",
+              "name": "output",
+              "value": "=The demo lookup could not be completed. I cannot verify the current engagement status. Please contact your engagement manager.",
+              "type": "string"
+            },
+            {
+              "id": "78eb8e1a-f19f-417b-ad77-197a4934dc11",
+              "name": "success",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "faae6dbf-50e6-45c7-b1f0-603345b8ee33",
+              "name": "error",
+              "value": "service_unavailable",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "96ef3e7f-9700-49c7-90c7-0b44a03fa3ee",
+      "name": "Failure"
+    },
+    {
+      "parameters": {
+        "content": "## 🧩 Base Hybrid Agent Template (General Purpose)\n\nA modular starter architecture combining *deterministic intent routing* with *RAG-enabled conversational AI*[span_0](start_span)[span_0](end_span). Use this template as a foundation for internal knowledge assistants, customer support bots, or API-connected workflows.\n\n### ⚙️ How It Works\n1. *Intent Classification (Basic LLM Chain + Structured Output Parser):* Evaluates incoming chat messages and outputs a structured routing decision (Switch node) to separate deterministic actions from open-ended queries[span_1](start_span)[span_1](end_span).\n2. *Action Branch (Top):* Executes deterministic API calls (HTTP Request) with built-in If validation and explicit Success / Failure handling[span_2](start_span)[span_2](end_span).\n3. *Knowledge / RAG Branch (Bottom):* Routes conversational or knowledge-based questions to an AI Agent equipped with Simple Memory and a Qdrant Vector Store (Google Gemini Embeddings) for grounded retrieval[span_3](start_span)[span_3](end_span).\n\n### 🛠️ Quick Setup for Your Use Case\n* *Credentials:* Connect your LLM provider (OpenRouter / Gemini), Qdrant instance, and target API keys[span_4](start_span)[span_4](end_span).\n* *Prompts & Schema:* Update the Basic LLM Chain prompt and Structured Output Parser schema to match your custom intent categories[span_5](start_span)[span_5](end_span).\n* *Knowledge Base:* Point the Qdrant Vector Store node to your own document collection and adjust the AI Agent system prompt to fit your domain[span_6](start_span)[span_6](end_span).\n",
+        "height": 624,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        16,
+        -816
+      ],
+      "typeVersion": 1,
+      "id": "0c623235-563e-45ec-94af-b0e73d635f32",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_meridian_knowledge",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_meridian_knowledge": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
